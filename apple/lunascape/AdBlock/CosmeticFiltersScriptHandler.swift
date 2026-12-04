@@ -118,6 +118,8 @@ class CosmeticFiltersScriptHandler {
                 scriptlets.append(model.injectedScript)
             }
         }
+        // An engine only applies its own exceptions: apply each list's to the others' rules too.
+        hideSelectors.subtract(exceptions)
         if hideSelectors.isEmpty && proceduralActions.isEmpty && scriptlets.isEmpty {
             return nil
         }

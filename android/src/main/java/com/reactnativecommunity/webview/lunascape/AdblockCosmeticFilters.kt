@@ -120,6 +120,8 @@ object AdblockCosmeticFilters {
             }
             genericHide = genericHide || resources.optBoolean("generichide")
         }
+        // An engine only applies its own exceptions: apply each list's to the others' rules too.
+        hide.removeAll(exceptions)
         if (hide.isEmpty() && procedural.isEmpty() && scripts.isEmpty() && genericHide) {
             return null
         }
@@ -156,7 +158,7 @@ object AdblockCosmeticFilters {
         fun cosmeticResources(url: String?): String? {
             if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return null
             return try {
-                val list = engines.engines() ?: return null
+                val list = engines.engines()?.takeIf { it.isNotEmpty() } ?: return null
                 cosmeticResources(list, url)?.toString()
             } catch (e: Exception) {
                 Log.w(TAG, "cosmeticResources failed", e)
@@ -167,7 +169,7 @@ object AdblockCosmeticFilters {
         @JavascriptInterface
         fun hiddenClassIdSelectors(classesJson: String?, idsJson: String?, exceptionsJson: String?): String? {
             return try {
-                val list = engines.engines() ?: return null
+                val list = engines.engines()?.takeIf { it.isNotEmpty() } ?: return null
                 val classes = toArray(classesJson)
                 val ids = toArray(idsJson)
                 val exceptions = toArray(exceptionsJson)
