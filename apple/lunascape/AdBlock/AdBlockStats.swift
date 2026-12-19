@@ -39,6 +39,9 @@ public actor AdBlockStats {
     }
     
     func shouldBlock(requestURL: URL, sourceURL: URL, resourceType: AdblockRustEngine.ResourceType) async -> Bool {
+      // No engine is ready yet (the lists still compile at launch): let the request go at once. The
+      // WKContentRuleList blocks ads at the network level meanwhile.
+      guard !cachedEngines.isEmpty else { return false }
       let sources = await self.enabledSources
       return await cachedEngines(for: sources).asyncConcurrentMap({ cachedEngine in
         return await cachedEngine.shouldBlock(
@@ -57,14 +60,20 @@ public actor AdBlockStats {
       currentCompileTask = Task {
         // Compile engine
         if cachedEngines[lazyInfo.source] == nil {
-          do {
-            let engine = try CachedAdBlockEngine.compile(
-              filterListInfo: lazyInfo, resourcesInfo: resourcesInfo
-            )
-            
+          // Compile away from this actor. A Task made here runs on the actor, so compiling in it kept
+          // shouldBlock and cachedEngines() waiting until every list was compiled: at launch, a restored
+          // tab's requests (a YouTube video's data among them) were held for that long and the video
+          // did not play (lunascape-mobile#5651). They are now answered with the engines that are ready.
+          let engine = await Task.detached(priority: .utility) { () -> CachedAdBlockEngine? in
+            do {
+              return try CachedAdBlockEngine.compile(filterListInfo: lazyInfo, resourcesInfo: resourcesInfo)
+            } catch {
+              print("Failed to compile engine for \(lazyInfo.source.debugDescription)")
+              return nil
+            }
+          }.value
+          if let engine {
             add(engine: engine)
-          } catch {
-            print("Failed to compile engine for \(lazyInfo.source.debugDescription)")
           }
         }
       }
